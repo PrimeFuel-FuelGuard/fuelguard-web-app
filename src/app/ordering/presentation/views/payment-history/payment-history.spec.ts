@@ -62,4 +62,27 @@ describe('PaymentHistory', () => {
     expect(view.store.payments()).toEqual([]);
     expect(view.store.error()).toBe('ordering.missing-organization');
   });
+
+  it('lists pending payments first, then the most recently paid, then the highest id', () => {
+    const { view } = setup();
+    expect(view.filtered().map((row: Payment) => row.id)).toEqual([4, 3, 6, 2, 1, 7, 5]);
+  });
+
+  it('shows every payment when the status filter is empty', () => {
+    const { view } = setup();
+    expect(view.status()).toBe('');
+    expect(view.filtered()).toHaveLength(payments.length);
+  });
+
+  it('shows only the payments with the selected status and keeps their order', () => {
+    const { view } = setup();
+    const expected: Record<string, number[]> = { PENDING: [4, 3], COMPLETED: [2, 1, 7], FAILED: [5], REFUNDED: [6] };
+    expect(view.statuses).toEqual(Object.keys(expected));
+    for (const [status, ids] of Object.entries(expected)) {
+      view.status.set(status);
+      expect(view.filtered().map((row: Payment) => row.id)).toEqual(ids);
+    }
+    view.status.set('');
+    expect(view.filtered()).toHaveLength(payments.length);
+  });
 });
