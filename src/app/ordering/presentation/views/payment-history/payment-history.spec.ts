@@ -85,4 +85,88 @@ describe('PaymentHistory', () => {
     view.status.set('');
     expect(view.filtered()).toHaveLength(payments.length);
   });
+
+  it('ignores refund requests for payments that are not completed', () => {
+    const { view } = setup();
+    const { open } = fakeDialog(view);
+    for (const row of payments.filter(item => item.status !== 'COMPLETED')) view.requestRefund(row);
+    expect(open).not.toHaveBeenCalled();
+    expect(view.selectedPayment()).toBeNull();
+  });
+
+  it('ignores a refund request while a confirmation is already open', () => {
+    const { view } = setup();
+    const { open } = fakeDialog(view);
+    view.requestRefund(newerCompleted);
+    view.requestRefund(olderCompleted);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(view.selectedPayment()).toBe(newerCompleted);
+  });
+
+  it('ignores a refund request while another refund is in progress', () => {
+    const { view } = setup();
+    const { open } = fakeDialog(view);
+    view.store.refundingId.set(olderCompleted.id);
+    view.requestRefund(newerCompleted);
+    expect(open).not.toHaveBeenCalled();
+    expect(view.selectedPayment()).toBeNull();
+  });
+
+  it('ignores a refund request while the store is loading', () => {
+    const { view } = setup({ source: new Subject<Payment[]>() });
+    const { open } = fakeDialog(view);
+    expect(view.store.loading()).toBe(true);
+    view.requestRefund(newerCompleted);
+    expect(open).not.toHaveBeenCalled();
+    expect(view.selectedPayment()).toBeNull();
+  });
+
+  it('opens the confirmation dialog and keeps the selected payment while it is open', () => {
+    const { view } = setup();
+    const { open } = fakeDialog(view);
+    view.requestRefund(newerCompleted);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(view.selectedPayment()).toBe(newerCompleted);
+    expect(api.refundPayment).not.toHaveBeenCalled();
+  });
+
+  it('refunds the payment and clears the selection when the dialog is accepted', () => {
+    const { view } = setup();
+    const { closed } = fakeDialog(view);
+    view.requestRefund(newerCompleted);
+    closed.next(true);
+    expect(api.refundPayment).toHaveBeenCalledExactlyOnceWith(newerCompleted.id);
+    expect(view.selectedPayment()).toBeNull();
+    expect(view.store.payments().find((row: Payment) => row.id === newerCompleted.id).status).toBe('REFUNDED');
+  });
+
+  it('does not refund when the dialog is cancelled or closed without an exact true answer', () => {
+    for (const answer of [false, undefined, null, 'true']) {
+      TestBed.resetTestingModule();
+      const { view } = setup();
+      const { closed } = fakeDialog(view);
+      view.requestRefund(newerCompleted);
+      closed.next(answer);
+      expect(api.refundPayment).not.toHaveBeenCalled();
+      expect(view.selectedPayment()).toBeNull();
+    }
+  });
+
+  it('allows a new confirmation after the previous dialog is closed', () => {
+    const { view } = setup();
+    const { open, closed } = fakeDialog(view);
+    view.requestRefund(newerCompleted);
+    closed.next(false);
+    view.requestRefund(olderCompleted);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(view.selectedPayment()).toBe(olderCompleted);
+  });
+
+  it('closes the open confirmation dialog when the view is destroyed', () => {
+    const { fixture, view } = setup();
+    const { ref } = fakeDialog(view);
+    view.requestRefund(newerCompleted);
+    fixture.destroy();
+    expect(ref.close).toHaveBeenCalledTimes(1);
+  });
 });
