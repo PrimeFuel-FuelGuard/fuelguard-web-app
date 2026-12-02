@@ -2,6 +2,10 @@ import { Injectable, signal, inject } from '@angular/core';
 import { InventoryApi } from '../infrastructure/inventory-api';
 import { FuelProduct, CreateProductPayload, UpdateProductPayload } from '../domain/model/fuel-product.entity';
 
+/**
+ * Signal-based state store for the Inventory bounded context.
+ * Manages fuel products, selection state, loading indicators, and error messages.
+ */
 @Injectable({ providedIn: 'root' })
 export class InventoryStore {
   private readonly api = inject(InventoryApi);
@@ -14,8 +18,10 @@ export class InventoryStore {
   readonly isLoading = this._isLoading.asReadonly();
   readonly error = this._error.asReadonly();
 
+  /** Resets the current store error state. */
   clearError(): void { this._error.set(null); }
 
+  /** Loads all fuel products, optionally scoped to a specific provider company. */
   loadAllProducts(providerId?: number): void {
     this._isLoading.set(true);
     this._error.set(null);
